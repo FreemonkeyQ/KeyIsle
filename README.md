@@ -4,6 +4,8 @@ English · [简体中文](README.zh-CN.md)
 
 KeyIsle remembers which keyboard input source you want in each Mac app or text field. For example, you can use ABC in Terminal and a Chinese input method in your messaging app. A menu bar item lets you pause switching while you work.
 
+![Application rules in the English browser preview with sample apps](docs/images/workspace-en.png)
+
 ## Install
 
 Choose the ZIP that matches your Mac in [Releases](https://github.com/FreemonkeyQ/KeyIsle/releases). Use **arm64** for Apple silicon or **x86_64** for Intel. Unzip it and move KeyIsle.app to Applications before enabling launch at login. Packages target macOS 14 and later. Preview builds use ad-hoc signing and have no Apple notarization ticket. You can also build locally.
