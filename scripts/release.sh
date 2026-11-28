@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 ./macos/bundle.sh release
-target=${CARGO_TARGET_DIR:-target}
+target=${KEYISLE_BUILD_DIR:-target}
 version=$(plutil -extract CFBundleShortVersionString raw "$target/release/KeyIsle.app/Contents/Info.plist")
 arch=$(uname -m)
 dir="$target/distribution"

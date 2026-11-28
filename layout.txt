@@ -1,3 +1,0 @@
-title = KeyIsle
-width = 940
-height = 680

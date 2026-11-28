@@ -88,5 +88,11 @@
   "menuOpen": "打开键屿",
   "menuQuit": "退出键屿",
   "replaceRules": "替换当前规则？",
-  "invalidFile": "无法识别此规则文件。"
+  "invalidFile": "无法识别此规则文件。",
+  "menuHide": "隐藏键屿",
+  "editMenu": "编辑",
+  "cut": "剪切",
+  "copy": "复制",
+  "paste": "粘贴",
+  "selectAll": "全选"
 }

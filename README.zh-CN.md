@@ -10,16 +10,22 @@
 
 在 [GitHub Releases](https://github.com/FreemonkeyQ/KeyIsle/releases) 选择对应芯片的 ZIP。Apple 芯片选 `arm64`，Intel 选 `x86_64`。解压后将应用移至「应用程序」。发布包以 macOS 14 为最低部署目标。预览版使用临时签名，尚未经 Apple 公证。可下载同名的 `.sha256` 文件，使用 `shasum -a 256 -c 文件名.sha256` 验证完整性。
 
+## 菜单栏
+
+![键屿菜单栏图标](docs/images/menu-bar-preview.png)
+
+点击带岛形剪影的键帽图标可打开主界面。窗口在最前时，再次点击即可隐藏。右键或按住 Control 点击可显示快捷菜单，用于显示或隐藏窗口、暂停自动切换、退出键屿。按 **⌘W** 关闭主窗口后，规则和快捷键继续运行。可从菜单栏或 Dock 重新打开，按 **⌘,** 打开通用设置。
+
 ## 本地运行
 
-在此目录运行以下命令。构建需要稳定版 Rust、Python 3、Node.js 22.12 或更新版本、npm 和 macOS 开发工具。
+在此目录运行以下命令。构建需要Python 3、Node.js 22.12 或更新版本、npm 和 macOS 开发工具。
 
 ```sh
 ./macos/bundle.sh
 open target/KeyIsle.app
 ```
 
-首次构建会安装锁定版本的前端依赖。最终的界面资源已嵌入可执行文件。关闭主窗口后，切换服务仍运行。再次打开应用可以返回工作区。登录时启动会记录当前可执行文件的位置，移动应用后可重新打开这一设置。
+首次构建会安装锁定版本的前端依赖。编译后的离线界面随应用包分发。关闭主窗口后，切换服务仍运行。再次打开应用可以返回工作区。登录时启动会记录当前可执行文件的位置，移动应用后可重新打开这一设置。
 
 ## 规则与权限
 
@@ -41,12 +47,12 @@ open target/KeyIsle.app
 ```sh
 npm ci --prefix ui
 ./scripts/test.sh
-cargo run --locked -- --screenshot /tmp/keyisle.png
+target/KeyIsle.app/Contents/MacOS/KeyIsle --screenshot /tmp/keyisle.png
 ```
 
 同步测试默认在临时目录内运行。运行 `./scripts/test.sh --live-icloud` 会在当前用户的 iCloud 云盘中创建独立测试目录，写入虚构规则，等待系统报告上传结果，再删除目录。界面预览可在 `ui` 目录运行 `npm run dev`。该预览使用示例数据，系统集成需运行 macOS 应用。
 
-`ui/src` 包含界面、图标与样式，`macos` 包含输入源、辅助功能、备份、iCloud 及打包代码，`src` 是 Rust 窗口宿主。构建无需本地 HeroUI Pro 仓库。
+`ui/src` 包含界面、图标与样式，`macos` 包含输入源、辅助功能、备份、iCloud 及打包代码，应用生命周期由 AppKit 管理。构建无需本地 HeroUI Pro 仓库。
 
 
 ## 翻译与贡献

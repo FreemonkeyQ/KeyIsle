@@ -3,7 +3,8 @@
 #import "CloudSync.h"
 #import "SystemInput.h"
 #import "Toolbar.h"
-#import "WindowCapture.h"
+#import "Engine.h"
+#import "MenuBar.h"
 #import <ApplicationServices/ApplicationServices.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <WebKit/WebKit.h>
@@ -13,17 +14,17 @@
 static NSString *const instanceName = @"local.keyisle.desktop.show";
 static NSString *const archiveName = @"KeyIsle.AutoInputRules";
 
-@interface InputEngine : NSObject
+@interface InputEngine ()
 @property NSWindow *window;
 @property WKWebView *web;
 @property KIToolbar *toolbarController;
-@property BOOL readonly, capturing, english, trusted;
+@property BOOL capturing, english, trusted;
 @property NSMutableDictionary *settings, *keys;
 @property NSMutableArray *apps, *positions, *ignored;
 @property NSArray *sources;
 @property NSString *current, *lastFocus, *notice, *frontID;
 @property NSURL *configURL;
-@property NSStatusItem *statusItem;
+@property KIMenuBar *menuBar;
 @property NSPanel *floating;
 @property NSTextField *floatLabel;
 @property NSMutableDictionary *icons;
@@ -45,7 +46,6 @@ static NSString *const archiveName = @"KeyIsle.AutoInputRules";
 @property NSUInteger syncGeneration;
 @end
 
-static InputEngine *engine;
 static OSStatus hotkey(EventHandlerCallRef next, EventRef event, void *context);
 static CGEventRef punctuation(CGEventTapProxy proxy, CGEventType type,
                               CGEventRef event, void *context);
@@ -93,6 +93,8 @@ static CGEventRef punctuation(CGEventTapProxy proxy, CGEventType type,
     self.notice = err.localizedDescription;
 }
 - (void)publish {
+  if (!self.web || (!self.window.visible && !self.readonly))
+    return;
   NSMutableDictionary *state = [self.stored mutableCopy];
   [state removeObjectsForKeys:@[ @"device", @"records", @"ignored" ]];
   state[@"theme"] = KIWindowColors(self.window);
@@ -255,10 +257,6 @@ static CGEventRef punctuation(CGEventTapProxy proxy, CGEventType type,
          selector:@selector(colorsChanged:)
              name:NSSystemColorsDidChangeNotification
            object:nil];
-  [self.window addObserver:self
-                forKeyPath:@"effectiveAppearance"
-                   options:0
-                   context:NULL];
   if (self.readonly)
     return;
   [self save];
@@ -302,6 +300,18 @@ static CGEventRef punctuation(CGEventTapProxy proxy, CGEventType type,
                                                    [self tick];
                                                  }];
 }
+- (NSString *)language {
+  return self.settings[@"lang"] ?: @"en";
+}
+- (void)attachWindow:(NSWindow *)window webView:(WKWebView *)web {
+  self.window = window;
+  self.web = web;
+  [self.window addObserver:self
+                forKeyPath:@"effectiveAppearance"
+                   options:0
+                   context:NULL];
+  [self updateMaterial];
+}
 - (void)colorsChanged:(NSNotification *)notification {
   [self publish];
 }
@@ -344,8 +354,8 @@ static CGEventRef punctuation(CGEventTapProxy proxy, CGEventType type,
                               selected:[message[@"selected"] integerValue]];
 }
 - (void)show:(id)sender {
-  [NSApp activateIgnoringOtherApps:YES];
-  [self.window makeKeyAndOrderFront:nil];
+  if (self.showMainWindow)
+    self.showMainWindow();
 }
 - (void)launched:(NSNotification *)n {
   NSUInteger before = self.apps.count;
@@ -700,7 +710,7 @@ static CGEventRef punctuation(CGEventTapProxy proxy, CGEventType type,
     self.floatLabel.alignment = NSTextAlignmentCenter;
     self.floatLabel.frame = NSInsetRect(self.floatLabel.frame, 0, 6);
   }
-  self.statusItem.button.toolTip =
+  self.menuBar.item.button.toolTip =
       [NSString stringWithFormat:@"KeyIsle · %@", label ?: @"—"];
 }
 - (void)positionFloat {
@@ -757,43 +767,53 @@ static CGEventRef punctuation(CGEventTapProxy proxy, CGEventType type,
   self.materialStyle = style;
   self.materialView = surface;
 }
+- (void)hideWindow:(id)sender {
+  if (self.window.attachedSheet)
+    [NSApp hide:sender];
+  else
+    [self.window orderOut:sender];
+}
+- (void)toggleWindow:(id)sender {
+  if (KIWindowIsFront(self.window))
+    [self hideWindow:sender];
+  else
+    [self show:sender];
+}
+- (NSMenu *)makeStatusMenu {
+  NSDictionary *strings = KIStrings(self.language);
+  NSMenu *menu = [NSMenu new];
+  BOOL front = KIWindowIsFront(self.window);
+  NSMenuItem *show = [menu addItemWithTitle:strings[front ? @"menuHide" : @"menuOpen"]
+      action:front ? @selector(hideWindow:) : @selector(show:) keyEquivalent:@""];
+  show.target = self;
+  NSMenuItem *toggle =
+    [menu addItemWithTitle:strings[@"auto"]
+            action:@selector(toggle:)
+         keyEquivalent:@""];
+  toggle.target = self;
+  toggle.state = [self.settings[@"enabled"] boolValue]
+             ? NSControlStateValueOn
+             : NSControlStateValueOff;
+  [menu addItem:[NSMenuItem separatorItem]];
+  [menu addItemWithTitle:strings[@"menuQuit"]
+          action:@selector(quit:)
+       keyEquivalent:@""]
+    .target = self;
+  return menu;
+}
 - (void)updateDisplay {
   self.window.opaque = NO;
   self.window.backgroundColor = NSColor.clearColor;
   self.window.titlebarAppearsTransparent = YES;
   self.window.titleVisibility = NSWindowTitleVisible;
   [self updateMaterial];
-  if (![self.settings[@"hideMenu"] boolValue]) {
-    if (!self.statusItem)
-      self.statusItem = [NSStatusBar.systemStatusBar
-          statusItemWithLength:NSSquareStatusItemLength];
-    self.statusItem.button.image =
-        [NSImage imageWithSystemSymbolName:@"keyboard"
-                  accessibilityDescription:@"KeyIsle"];
-    NSDictionary *strings = KIStrings(self.settings[@"lang"]);
-    NSMenu *menu = [NSMenu new];
-    NSMenuItem *show =
-        [menu addItemWithTitle:strings[@"menuOpen"]
-                        action:@selector(show:)
-                 keyEquivalent:@""];
-    show.target = self;
-    NSMenuItem *toggle =
-        [menu addItemWithTitle:strings[@"auto"]
-                        action:@selector(toggle:)
-                 keyEquivalent:@""];
-    toggle.target = self;
-    toggle.state = [self.settings[@"enabled"] boolValue]
-                       ? NSControlStateValueOn
-                       : NSControlStateValueOff;
-    [menu addItem:[NSMenuItem separatorItem]];
-    [menu addItemWithTitle:strings[@"menuQuit"]
-                    action:@selector(quit:)
-             keyEquivalent:@""]
-        .target = self;
-    self.statusItem.menu = menu;
-  } else if (self.statusItem) {
-    [NSStatusBar.systemStatusBar removeStatusItem:self.statusItem];
-    self.statusItem = nil;
+  if ([self.settings[@"hideMenu"] boolValue]) {
+    self.menuBar = nil;
+  } else if (!self.menuBar) {
+    self.menuBar = [KIMenuBar new];
+    __weak InputEngine *weakSelf = self;
+    self.menuBar.primaryAction = ^{ [weakSelf toggleWindow:nil]; };
+    self.menuBar.contextMenu = ^{ return [weakSelf makeStatusMenu]; };
   }
   if (![self.settings[@"floating"] boolValue]) {
     [self.floating orderOut:nil];
@@ -1091,34 +1111,13 @@ static CGEventRef punctuation(CGEventTapProxy proxy, CGEventType type,
 - (void)command:(NSDictionary *)msg {
   NSString *op = msg[@"op"], *key = msg[@"key"], *identifier = msg[@"id"];
   id value = msg[@"value"];
-  if (self.readonly && [op isEqual:@"windowSnapshot"]) {
-    // Wait until AppKit has committed the unified toolbar and WK content.
-    dispatch_after(
-        dispatch_time(DISPATCH_TIME_NOW, 250 * NSEC_PER_MSEC),
-        dispatch_get_main_queue(), ^{
-          KICaptureOwnWindow(self.window, ^(NSData *png) {
-            dispatch_async(dispatch_get_main_queue(), ^{
-              NSString *result =
-                  png ? [@"data:image/png;base64,"
-                            stringByAppendingString:
-                                [png base64EncodedStringWithOptions:0]]
-                      : @"ready";
-              [self.web
-                  evaluateJavaScript:
-                      [NSString
-                          stringWithFormat:@"window.ipc.postMessage('%@')",
-                                           result]
-                   completionHandler:nil];
-            });
-          });
-        });
-    return;
-  }
   if ([op isEqual:@"toolbar"]) {
     [self configureToolbar:msg];
     return;
   }
   if ([op isEqual:@"refreshCloud"]) {
+    if (!self.window.visible)
+      return;
     NSURL *folder = [self.cloudFolder URLByAppendingPathComponent:@"Sync-v1" isDirectory:YES];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
       BOOL available = KIHasSyncFiles(folder);
@@ -1284,19 +1283,4 @@ static CGEventRef punctuation(CGEventTapProxy proxy, CGEventType type,
   return type == kCGEventKeyDown && e.english && !IsSecureEventInputEnabled()
              ? SIEnglishPunctuation(event)
              : event;
-}
-void input_start(void *window, void *view, bool readonly) {
-  engine = [InputEngine new];
-  engine.window = (__bridge NSWindow *)window;
-  engine.web = (__bridge WKWebView *)view;
-  engine.readonly = readonly;
-  [engine start];
-}
-void input_command(const char *json) {
-  NSData *data = [[NSString stringWithUTF8String:json]
-      dataUsingEncoding:NSUTF8StringEncoding];
-  id msg = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-  if ([msg isKindOfClass:NSDictionary.class] &&
-      [msg[@"op"] isKindOfClass:NSString.class])
-    [engine command:msg];
 }

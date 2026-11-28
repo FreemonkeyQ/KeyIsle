@@ -88,5 +88,11 @@
   "menuOpen": "KeyIsle 열기",
   "menuQuit": "KeyIsle 종료",
   "replaceRules": "현재 규칙을 바꿀까요?",
-  "invalidFile": "규칙 파일을 읽을 수 없습니다."
+  "invalidFile": "규칙 파일을 읽을 수 없습니다.",
+  "menuHide": "KeyIsle 가리기",
+  "editMenu": "편집",
+  "cut": "오려두기",
+  "copy": "복사",
+  "paste": "붙여넣기",
+  "selectAll": "모두 선택"
 }

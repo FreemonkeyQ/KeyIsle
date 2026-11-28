@@ -88,5 +88,11 @@
   "menuOpen": "Open KeyIsle",
   "menuQuit": "Quit KeyIsle",
   "replaceRules": "Replace the current rules?",
-  "invalidFile": "This rule file could not be read."
+  "invalidFile": "This rule file could not be read.",
+  "menuHide": "Hide KeyIsle",
+  "editMenu": "Edit",
+  "cut": "Cut",
+  "copy": "Copy",
+  "paste": "Paste",
+  "selectAll": "Select All"
 }

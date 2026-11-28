@@ -3,18 +3,27 @@ set -eu
 cd "$(dirname "$0")/.."
 export MACOSX_DEPLOYMENT_TARGET=14.0
 profile=${1:-debug}
+target=${KEYISLE_BUILD_DIR:-target}
 case "$profile" in
-  debug) cargo build --locked ;;
-  release) cargo build --release --locked ;;
+  debug) flags="-O0 -g"; bundle="$target/KeyIsle.app" ;;
+  release) flags="-O2"; bundle="$target/release/KeyIsle.app" ;;
   *) echo "Usage: $0 [debug|release]" >&2; exit 2 ;;
 esac
-target=${CARGO_TARGET_DIR:-target}
-bundle="$target/KeyIsle.app"
-if [ "$profile" = release ]; then bundle="$target/release/KeyIsle.app"; fi
-version=$(awk -F '"' '/^version = / { print $2; exit }' Cargo.toml)
-mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
-install -m 755 "$target/$profile/keyisle" "$bundle/Contents/MacOS/KeyIsle.new"
+version=$(cat VERSION)
+work="$target/native-$profile"
+mkdir -p "$work" "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
+if ! cmp -s ui/package-lock.json ui/node_modules/.keyisle-lock; then
+  npm ci --prefix ui --no-audit --no-fund
+  cp ui/package-lock.json ui/node_modules/.keyisle-lock
+fi
+npm run build --prefix ui
+python3 scripts/locales.py "$work/KeyIsleCatalog.inc"
+xcrun clang -fobjc-arc -fblocks -Wno-deprecated-declarations $flags -I "$work" macos/*.m \
+  -framework AppKit -framework WebKit -framework ApplicationServices -framework Carbon \
+  -framework UniformTypeIdentifiers -weak_framework ScreenCaptureKit -o "$work/KeyIsle"
+install -m 755 "$work/KeyIsle" "$bundle/Contents/MacOS/KeyIsle.new"
 mv -f "$bundle/Contents/MacOS/KeyIsle.new" "$bundle/Contents/MacOS/KeyIsle"
+cp ui/dist/index.html "$bundle/Contents/Resources/index.html"
 iconset="$target/KeyIsle.iconset"
 mkdir -p "$iconset"
 xcrun swiftc macos/icon.swift -o "$target/keyisle-icon"

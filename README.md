@@ -2,7 +2,7 @@
 
 English · [简体中文](README.zh-CN.md)
 
-KeyIsle remembers which keyboard input source you want in each Mac app or text field. For example, you can use ABC in Terminal and a Chinese input method in your messaging app. A menu bar item lets you pause switching while you work.
+KeyIsle remembers which keyboard input source you want in each Mac app or text field. For example, you can use ABC in Terminal and a Chinese input method in your messaging app. The service can start in the background and creates the rule editor when you first open it.
 
 ![Application rules in the English browser preview with sample apps](docs/images/workspace-en.png)
 
@@ -11,6 +11,12 @@ KeyIsle remembers which keyboard input source you want in each Mac app or text f
 Choose the ZIP that matches your Mac in [Releases](https://github.com/FreemonkeyQ/KeyIsle/releases). Use **arm64** for Apple silicon or **x86_64** for Intel. Unzip it and move KeyIsle.app to Applications before enabling launch at login. Packages target macOS 14 and later. Preview builds use ad-hoc signing and have no Apple notarization ticket. You can also build locally.
 
 To verify a download, place its matching SHA-256 file alongside the ZIP and run `shasum -a 256 -c <filename>.sha256`.
+
+## Menu bar
+
+![KeyIsle menu bar icon](docs/images/menu-bar-preview.png)
+
+Click the island-shaped keycap to show the editor. Click again while the editor is in front to hide it. Right-click or Control-click for window controls, the automatic switching toggle and Quit. Closing the window with **⌘W** keeps keyboard shortcuts and switching active. Reopen it from the menu bar or Dock. **⌘,** opens General Settings.
 
 ## Use KeyIsle
 
@@ -27,7 +33,7 @@ Settings and the local app list live in `~/Library/Application Support/KeyIsle/s
 
 ## Build and test
 
-Install Xcode Command Line Tools, stable Rust, Python 3 and Node.js 22.12+ with npm. In a checkout, run the following commands.
+Install Xcode Command Line Tools, Python 3 and Node.js 22.12+ with npm. In a checkout, run the following commands.
 
 ```sh
 ./macos/bundle.sh
@@ -35,14 +41,13 @@ open target/KeyIsle.app
 ./scripts/test.sh
 ```
 
-The build installs locked UI dependencies and embeds the compiled interface into the executable. To preview the editor with sample data, run `npm ci --prefix ui` followed by `npm run dev --prefix ui`.
+The build installs locked UI dependencies and packages the offline interface in the application bundle. To preview the editor with sample data, run `npm ci --prefix ui` followed by `npm run dev --prefix ui`.
 
 ## Project layout
 
 | Directory | Contents |
 | --- | --- |
-| `src/` | Rust window host, WebKit bridge and screenshot utilities |
-| `macos/` | Input sources, field matching, AppKit toolbar, hotkeys, backups and iCloud |
+| `macos/` | AppKit lifecycle, menu bar, WebKit host, input sources, field matching, hotkeys and iCloud |
 | `ui/src/` | React and HeroUI editor, browser preview and translation catalogs |
 | `tests/` | Native rule and multi-device sync regression tests with isolated fixtures |
 | `scripts/` | Test, localization, notices and release packaging tools |

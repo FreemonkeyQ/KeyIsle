@@ -88,5 +88,11 @@
   "menuOpen": "KeyIsle を開く",
   "menuQuit": "KeyIsle を終了",
   "replaceRules": "現在のルールを置き換えますか？",
-  "invalidFile": "ルールファイルを読み込めません。"
+  "invalidFile": "ルールファイルを読み込めません。",
+  "menuHide": "KeyIsle を隠す",
+  "editMenu": "編集",
+  "cut": "カット",
+  "copy": "コピー",
+  "paste": "ペースト",
+  "selectAll": "すべてを選択"
 }
