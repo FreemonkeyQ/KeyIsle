@@ -2,15 +2,14 @@
 #import "Engine.h"
 #import "KeyIsleStrings.h"
 #import "WindowCapture.h"
-#import <WebKit/WebKit.h>
+#import "Workspace.h"
 
-@interface KIAppDelegate () <NSWindowDelegate,
-                                     WKScriptMessageHandler, WKNavigationDelegate>
+@interface KIAppDelegate () <NSWindowDelegate>
 @property InputEngine *engine;
 @property NSWindow *window;
-@property WKWebView *editor;
+@property KIWorkspace *editor;
 @property NSString *snapshotPath, *menuLanguage;
-@property BOOL editorReady, openSettingsWhenReady, takingSnapshot;
+@property BOOL takingSnapshot;
 @end
 
 @implementation KIAppDelegate
@@ -49,41 +48,25 @@
   if (!self.snapshotPath)
     [self.window setFrameAutosaveName:@"KeyIsle.Workspace"];
 
-  WKWebViewConfiguration *configuration = [WKWebViewConfiguration new];
-  configuration.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;
-  NSString *bootstrap = [NSString stringWithFormat:
-      @"window.desktop={title:'KeyIsle',nativeSnapshot:true,screenshot:%@};"
-       "window.ipc={postMessage:m=>window.webkit.messageHandlers.keyisle.postMessage(JSON.parse(m))};",
-      self.snapshotPath ? @"true" : @"false"];
-  [configuration.userContentController addUserScript:[[WKUserScript alloc]
-      initWithSource:bootstrap injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
-  [configuration.userContentController addScriptMessageHandler:self name:@"keyisle"];
-  self.editor = [[WKWebView alloc] initWithFrame:self.window.contentView.bounds configuration:configuration];
-  self.editor.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-  self.editor.underPageBackgroundColor = NSColor.clearColor;
-  self.editor.navigationDelegate = self;
-  [self.window.contentView addSubview:self.editor];
-  [self.engine attachWindow:self.window webView:self.editor];
-  [self loadEditor];
-}
-- (void)loadEditor {
-  self.editorReady = NO;
-  NSURL *url = [NSBundle.mainBundle URLForResource:@"index" withExtension:@"html"];
-  NSError *error = nil;
-  NSString *html = url ? [NSString stringWithContentsOfURL:url encoding:NSUTF8StringEncoding error:&error] : nil;
-  if (!html) {
-    NSLog(@"Could not open the bundled editor: %@", error ?: @"missing index.html");
-    exit(1);
-  }
-  [self.editor loadHTMLString:html baseURL:nil];
-}
-- (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView {
-  [self loadEditor];
-}
-- (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)action
-    decisionHandler:(void (^)(WKNavigationActionPolicy))reply {
-  BOOL local = action.targetFrame.isMainFrame && [action.request.URL.absoluteString isEqual:@"about:blank"];
-  reply(local ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
+  __weak KIAppDelegate *host = self;
+  self.editor = [[KIWorkspace alloc] initWithCommand:^(NSDictionary *command) {
+    [host.engine command:command];
+  }];
+  self.engine.stateChanged = ^(NSDictionary *state) {
+    [host.editor update:state];
+    [host updateApplicationMenu];
+  };
+  NSView *view = self.editor.view;
+  view.translatesAutoresizingMaskIntoConstraints = NO;
+  [self.window.contentView addSubview:view];
+  NSLayoutGuide *layout = self.window.contentLayoutGuide;
+  [NSLayoutConstraint activateConstraints:@[
+    [view.topAnchor constraintEqualToAnchor:layout.topAnchor],
+    [view.bottomAnchor constraintEqualToAnchor:layout.bottomAnchor],
+    [view.leadingAnchor constraintEqualToAnchor:layout.leadingAnchor],
+    [view.trailingAnchor constraintEqualToAnchor:layout.trailingAnchor]
+  ]];
+  [self.engine attachWindow:self.window editorView:view];
 }
 - (void)showWindow:(id)sender {
   if (!self.window)
@@ -94,6 +77,8 @@
   [NSApp activateIgnoringOtherApps:YES];
   [self.window makeKeyAndOrderFront:nil];
   [self.engine publish];
+  if (self.snapshotPath && !self.takingSnapshot)
+    [self captureWindow];
 }
 - (BOOL)windowShouldClose:(NSWindow *)sender {
   [sender orderOut:nil];
@@ -108,14 +93,7 @@
 }
 - (void)openSettings:(id)sender {
   [self showWindow:nil];
-  self.openSettingsWhenReady = YES;
-  [self presentPendingSettings];
-}
-- (void)presentPendingSettings {
-  if (!self.editorReady || !self.openSettingsWhenReady)
-    return;
-  self.openSettingsWhenReady = NO;
-  [self.editor evaluateJavaScript:@"window.dispatchEvent(new CustomEvent('keyisle-toolbar',{detail:'general'}))" completionHandler:nil];
+  [self.editor openSettings];
 }
 - (void)updateApplicationMenu {
   NSString *language = self.engine.language;
@@ -140,26 +118,6 @@
   }
   NSApp.mainMenu = bar;
 }
-- (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)message {
-  if (!message.frameInfo.isMainFrame || message.webView != self.editor ||
-      ![message.body isKindOfClass:NSDictionary.class])
-    return;
-  NSDictionary *command = message.body;
-  NSString *op = command[@"op"];
-  if (![op isKindOfClass:NSString.class])
-    return;
-  if ([op isEqual:@"windowSnapshot"]) {
-    if (self.snapshotPath && !self.takingSnapshot)
-      [self captureWindow];
-    return;
-  }
-  [self.engine command:command];
-  if ([op isEqual:@"toolbar"]) {
-    self.editorReady = YES;
-    [self presentPendingSettings];
-    [self updateApplicationMenu];
-  }
-}
 - (void)finishCapture:(NSData *)png {
   NSURL *url = [NSURL fileURLWithPath:self.snapshotPath];
   NSError *error = nil;
@@ -179,10 +137,10 @@
         if (png) {
           [self finishCapture:png];
         } else {
-          [self.editor takeSnapshotWithConfiguration:nil completionHandler:^(NSImage *image, NSError *error) {
-            NSBitmapImageRep *rep = image ? [NSBitmapImageRep imageRepWithData:image.TIFFRepresentation] : nil;
-            [self finishCapture:[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}]];
-          }];
+          NSView *view = self.window.contentView;
+          NSBitmapImageRep *rep = [view bitmapImageRepForCachingDisplayInRect:view.bounds];
+          [view cacheDisplayInRect:view.bounds toBitmapImageRep:rep];
+          [self finishCapture:[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}]];
         }
       });
     });

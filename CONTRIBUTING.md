@@ -4,15 +4,15 @@ Issues and pull requests in English or Chinese are welcome. For a bug report, in
 
 ## Development
 
-Build with `./macos/bundle.sh` on macOS. Run `./scripts/test.sh` after installing frontend dependencies with `npm ci --prefix ui`. The default tests use temporary directories. The optional `./scripts/test.sh --live-icloud` writes dummy rules in a new temporary folder on your own iCloud Drive and removes it after testing.
+Build with `./macos/bundle.sh` on macOS. Run `./scripts/test.sh`. The default tests use temporary directories. The optional `./scripts/test.sh --live-icloud` writes dummy rules in a new temporary folder on your own iCloud Drive and removes it after testing.
 
 Keep compatibility with saved settings, existing rule archives and synchronized deletion records. For changes to switching, describe the before-and-after behavior when the app is running and paused. For layout changes, include light and dark screenshots with sample data.
 
 ## Translations
 
-Each JSON file under `ui/src/locales/` contains one language. Start with `en.json`, preserve the keys and translate the displayed values. `python3 scripts/locales.py` checks that every catalog has matching keys and contains nonempty text. AppKit menus and the import confirmation use entries from the same catalog. Test a translation by selecting it in General Settings and opening Backup & Sync.
+Each JSON file under `ui/src/locales/` contains one language. Start with `en.json`, preserve the keys and translate the displayed values. `python3 scripts/locales.py` checks that every catalog has matching keys and contains nonempty text. The SwiftUI workspace, AppKit menus and import confirmation use the same catalog. Test a translation by selecting it in General Settings and opening Backup & Sync.
 
-For a new language, register the catalog and its native display name in `strings.ts`, extend the `Lang` type, and add the matching localization to the app bundle in `macos/bundle.sh`.
+For a new language, register its display name in `macos/Workspace/Settings.swift` and the browser prototype’s `strings.ts`, extend the `Lang` type, and add the matching localization to the app bundle in `macos/bundle.sh`.
 
 KeyIsle contributions are distributed under GPL-3.0-only. Include the original license and attribution when adding third-party code or assets.
 

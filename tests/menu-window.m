@@ -8,9 +8,19 @@
 - (NSMenu *)makeStatusMenu;
 @end
 @interface FixtureEngine : InputEngine
+@property NSArray *fixtureApps;
 @end
 @implementation FixtureEngine
-- (void)publish {}
+- (void)publish {
+  if (!self.stateChanged)
+    return;
+  NSDictionary *settings = [self valueForKey:@"settings"];
+  self.stateChanged(@{
+    @"apps": self.fixtureApps ?: @[], @"positions": @[], @"settings": settings,
+    @"sources": @[@{@"id": @"abc", @"name": @"ABC"}, @{@"id": @"pinyin", @"name": @"Pinyin"}],
+    @"current": @"abc", @"count": @12, @"strings": KIStrings(self.language)
+  });
+}
 @end
 
 static void require(BOOL ok, NSString *name) {
@@ -31,6 +41,29 @@ static void waitFor(BOOL (^condition)(void), NSString *name) {
     NSLog(@"active=%d key=%@ main=%@", NSApp.active, NSApp.keyWindow, NSApp.mainWindow);
   require(condition(), name);
 }
+// SwiftUI Table on macOS is backed by an NSTableView. Look for the editor's
+// three columns so the sidebar's outline view cannot satisfy this check.
+static NSTableView *rulesTable(NSView *view) {
+  if ([view isKindOfClass:NSTableView.class] && [(NSTableView *)view numberOfColumns] == 3)
+    return (NSTableView *)view;
+  for (NSView *child in view.subviews) {
+    NSTableView *found = rulesTable(child);
+    if (found)
+      return found;
+  }
+  return nil;
+}
+static void captureSample(NSWindow *window, NSString *language, NSString *directory) {
+  [window displayIfNeeded];
+  __block BOOL saved = NO;
+  KICaptureOwnWindow(window, ^(NSData *png) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+      NSString *name = [NSString stringWithFormat:@"workspace-%@.png", language];
+      saved = png && [png writeToFile:[directory stringByAppendingPathComponent:name] atomically:YES];
+    });
+  });
+  waitFor(^BOOL{ return saved; }, @"native documentation screenshot");
+}
 static void press(KIMenuBar *menu) {
   [NSApp sendAction:menu.item.button.action to:menu.item.button.target from:menu.item.button];
 }
@@ -47,6 +80,11 @@ int main(void) {
     FixtureEngine *engine = [FixtureEngine new];
     engine.readonly = YES;
     [engine setValue:[@{@"lang": @"en", @"style": @"glass", @"enabled": @YES} mutableCopy] forKey:@"settings"];
+    engine.fixtureApps = @[
+      @{@"id":@"com.apple.finder", @"name":@"Finder", @"source":@"", @"english":@NO},
+      @{@"id":@"com.apple.Terminal", @"name":@"Terminal", @"source":@"abc", @"english":@YES},
+      @{@"id":@"com.apple.TextEdit", @"name":@"TextEdit", @"source":@"pinyin", @"english":@NO}
+    ];
     host.engine = engine;
     engine.showMainWindow = ^{ [host showWindow:nil]; };
     [engine updateDisplay];
@@ -73,7 +111,30 @@ int main(void) {
     press(menu);
     waitFor(^BOOL{ return KIWindowIsFront(first); }, @"restore minimized window");
     require(first == host.window, @"single window identity");
+    waitFor(^BOOL{ return rulesTable(first.contentView).numberOfRows == 3; }, @"render saved rules");
+    NSString *directory = NSProcessInfo.processInfo.environment[@"KEYISLE_SAMPLE_DIR"];
+    for (NSString *language in @[@"en", @"zh"]) {
+      [engine setValue:[@{@"lang":language, @"enabled":@YES, @"style":@"glass",
+          @"anchor":@"free", @"fallback":@""} mutableCopy] forKey:@"settings"];
+      [engine publish];
+      waitFor(^BOOL{
+        return [rulesTable(first.contentView).tableColumns.firstObject.title isEqual:KIStrings(language)[@"app"]];
+      }, @"localized table headers");
+      if (directory.length)
+        captureSample(first, language, directory);
+    }
+    [first setContentSize:NSMakeSize(510, 450)];
+    engine.fixtureApps = @[engine.fixtureApps.lastObject];
+    [engine publish];
+    waitFor(^BOOL{
+      NSTableView *table = rulesTable(first.contentView);
+      return table.numberOfRows == 1 && table.visibleRect.size.width >= 400;
+    }, @"rule update and compact navigation retain all three columns");
+    [host openSettings:nil];
+    waitFor(^BOOL{ return !rulesTable(first.contentView); }, @"Settings replaces the rule table");
+    puts("PASS: native rule table, language change, compact window, live rule update and Settings routing.");
     puts("PASS: template icon, primary/secondary clicks, background launch, toggle, close, Dock reopen and minimize.");
   }
+  puts("Window suite complete.");
   return 0;
 }

@@ -93,23 +93,7 @@ static id frontElement(CFStringRef attr) {
 }
 // Build identity only from accessibility metadata. Never read the field's
 // text/value.
-NSDictionary *SIFocus(BOOL atMouse) {
-  if (!AXIsProcessTrusted())
-    return nil;
-  id node = nil;
-  if (atMouse) {
-    CGEventRef ev = CGEventCreate(NULL);
-    if (!ev)
-      return nil;
-    CGPoint p = CGEventGetLocation(ev);
-    CFRelease(ev);
-    AXUIElementRef root = AXUIElementCreateSystemWide(), hit = NULL;
-    AXUIElementSetMessagingTimeout(root, 0.15);
-    AXUIElementCopyElementAtPosition(root, p.x, p.y, &hit);
-    CFRelease(root);
-    node = CFBridgingRelease(hit);
-  } else
-    node = frontElement(kAXFocusedUIElementAttribute);
+static NSDictionary *elementIdentity(id node) {
   if (!node || CFGetTypeID((__bridge CFTypeRef)node) != AXUIElementGetTypeID())
     return nil;
   pid_t pid = 0;
@@ -154,6 +138,18 @@ NSDictionary *SIFocus(BOOL atMouse) {
         stringWithFormat:@"%@ · %@", app.localizedName ?: app.bundleIdentifier,
                          label ?: @""]
   };
+}
+NSDictionary *SIFocusedElement(void) {
+  return elementIdentity(frontElement(kAXFocusedUIElementAttribute));
+}
+NSDictionary *SIElementAtPoint(CGPoint point) {
+  if (!AXIsProcessTrusted())
+    return nil;
+  AXUIElementRef root = AXUIElementCreateSystemWide(), hit = NULL;
+  AXUIElementSetMessagingTimeout(root, 0.15);
+  AXUIElementCopyElementAtPosition(root, point.x, point.y, &hit);
+  CFRelease(root);
+  return elementIdentity(CFBridgingRelease(hit));
 }
 NSRect SIFrontWindowFrame(void) {
   id window = frontElement(kAXFocusedWindowAttribute);

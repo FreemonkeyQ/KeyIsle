@@ -2,12 +2,10 @@
 #import "KeyIsleStrings.h"
 #import "CloudSync.h"
 #import "SystemInput.h"
-#import "Toolbar.h"
 #import "Engine.h"
 #import "MenuBar.h"
 #import <ApplicationServices/ApplicationServices.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
-#import <WebKit/WebKit.h>
 #import <fcntl.h>
 #import <sys/file.h>
 
@@ -16,8 +14,7 @@ static NSString *const archiveName = @"KeyIsle.AutoInputRules";
 
 @interface InputEngine ()
 @property NSWindow *window;
-@property WKWebView *web;
-@property KIToolbar *toolbarController;
+@property (weak) NSView *editorView;
 @property BOOL capturing, english, trusted;
 @property NSMutableDictionary *settings, *keys;
 @property NSMutableArray *apps, *positions, *ignored;
@@ -27,7 +24,6 @@ static NSString *const archiveName = @"KeyIsle.AutoInputRules";
 @property KIMenuBar *menuBar;
 @property NSPanel *floating;
 @property NSTextField *floatLabel;
-@property NSMutableDictionary *icons;
 @property NSView *materialView;
 @property NSString *materialStyle;
 @property NSTimer *timer;
@@ -93,11 +89,10 @@ static CGEventRef punctuation(CGEventTapProxy proxy, CGEventType type,
     self.notice = err.localizedDescription;
 }
 - (void)publish {
-  if (!self.web || (!self.window.visible && !self.readonly))
+  if (!self.stateChanged || (!self.window.visible && !self.readonly))
     return;
   NSMutableDictionary *state = [self.stored mutableCopy];
   [state removeObjectsForKeys:@[ @"device", @"records", @"ignored" ]];
-  state[@"theme"] = KIWindowColors(self.window);
   state[@"syncStatus"] = self.syncStatus ?: @"idle";
   NSURL *cloud = [self.cloudFolder URLByAppendingPathComponent:archiveName];
   NSDate *date = nil;
@@ -118,50 +113,10 @@ static CGEventRef punctuation(CGEventTapProxy proxy, CGEventType type,
   state[@"capturing"] = @(self.capturing);
   state[@"sources"] = self.sources;
   state[@"current"] = self.current;
-  if (!self.icons)
-    self.icons = [NSMutableDictionary dictionary];
-  for (NSDictionary *rule in self.apps) {
-    NSString *bid = rule[@"id"];
-    if (self.icons[bid])
-      continue;
-    NSURL *url =
-        [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:bid];
-    NSImage *icon =
-        url ? [NSWorkspace.sharedWorkspace iconForFile:url.path] : nil;
-    if (!icon)
-      continue;
-    NSImage *small = [NSImage imageWithSize:NSMakeSize(32, 32)
-                                    flipped:NO
-                             drawingHandler:^BOOL(NSRect rect) {
-                               [icon drawInRect:rect
-                                       fromRect:NSZeroRect
-                                      operation:NSCompositingOperationSourceOver
-                                       fraction:1];
-                               return YES;
-                             }];
-    NSData *png = [[NSBitmapImageRep imageRepWithData:small.TIFFRepresentation]
-        representationUsingType:NSBitmapImageFileTypePNG
-                     properties:@{}];
-    if (png)
-      self.icons[bid] = [@"data:image/png;base64,"
-          stringByAppendingString:[png base64EncodedStringWithOptions:0]];
-  }
-  state[@"icons"] = self.icons;
-  state[@"conflicts"] = self.conflicts;
+  state[@"strings"] = KIStrings(self.language);
+  state[@"conflicts"] = [self.conflicts copy];
   state[@"notice"] = self.notice ?: @"";
-  NSData *bytes = [NSJSONSerialization dataWithJSONObject:state
-                                                  options:0
-                                                    error:nil];
-  if (!bytes)
-    return;
-  NSString *json = [[NSString alloc] initWithData:bytes
-                                         encoding:NSUTF8StringEncoding];
-  [self.web
-      evaluateJavaScript:
-          [NSString stringWithFormat:@"window.dispatchEvent(new "
-                                     @"CustomEvent('input-state',{detail:%@}))",
-                                     json]
-       completionHandler:nil];
+  self.stateChanged(state);
 }
 - (NSDictionary *)appRule:(NSString *)bid {
   for (NSDictionary *a in self.apps)
@@ -252,11 +207,6 @@ static CGEventRef punctuation(CGEventTapProxy proxy, CGEventType type,
   for (NSRunningApplication *a in NSWorkspace.sharedWorkspace
            .runningApplications)
     [self addRunning:a];
-  [NSNotificationCenter.defaultCenter
-      addObserver:self
-         selector:@selector(colorsChanged:)
-             name:NSSystemColorsDidChangeNotification
-           object:nil];
   if (self.readonly)
     return;
   [self save];
@@ -303,55 +253,10 @@ static CGEventRef punctuation(CGEventTapProxy proxy, CGEventType type,
 - (NSString *)language {
   return self.settings[@"lang"] ?: @"en";
 }
-- (void)attachWindow:(NSWindow *)window webView:(WKWebView *)web {
+- (void)attachWindow:(NSWindow *)window editorView:(NSView *)view {
   self.window = window;
-  self.web = web;
-  [self.window addObserver:self
-                forKeyPath:@"effectiveAppearance"
-                   options:0
-                   context:NULL];
+  self.editorView = view;
   [self updateMaterial];
-}
-- (void)colorsChanged:(NSNotification *)notification {
-  [self publish];
-}
-- (void)observeValueForKeyPath:(NSString *)key
-                      ofObject:(id)object
-                        change:(NSDictionary *)change
-                       context:(void *)context {
-  if (object == self.window && [key isEqual:@"effectiveAppearance"]) {
-    [self publish];
-    return;
-  }
-  [super observeValueForKeyPath:key
-                       ofObject:object
-                         change:change
-                        context:context];
-}
-- (void)configureToolbar:(NSDictionary *)message {
-  NSArray *labels = message[@"labels"];
-  if (![labels isKindOfClass:NSArray.class] || labels.count != 7)
-    return;
-  for (id label in labels)
-    if (![label isKindOfClass:NSString.class])
-      return;
-  if (!self.toolbarController) {
-    __weak InputEngine *weakSelf = self;
-    self.toolbarController = [[KIToolbar alloc]
-        initWithWindow:self.window
-               webView:self.web
-                action:^(NSString *key) {
-                  NSString *script = [NSString
-                      stringWithFormat:
-                          @"window.dispatchEvent(new "
-                          @"CustomEvent('keyisle-toolbar',{detail:'%@'}))",
-                          key];
-                  [weakSelf.web evaluateJavaScript:script
-                                 completionHandler:nil];
-                }];
-  }
-  [self.toolbarController updateLabels:labels
-                              selected:[message[@"selected"] integerValue]];
 }
 - (void)show:(id)sender {
   if (self.showMainWindow)
@@ -405,7 +310,7 @@ static CGEventRef punctuation(CGEventTapProxy proxy, CGEventType type,
   [self updateTap];
   if (!active)
     return;
-  if ([self hasPositionForFront] && [self match:SIFocus(NO)])
+  if ([self hasPositionForFront] && [self match:SIFocusedElement()])
     return;
   [self choose:[rule[@"source"] length] ? rule[@"source"]
                                         : self.settings[@"fallback"]];
@@ -563,7 +468,7 @@ static CGEventRef punctuation(CGEventTapProxy proxy, CGEventType type,
   }
   if (self.trusted && [self hasPositionForFront] &&
       [self.settings[@"enabled"] boolValue] && !self.capturing) {
-    NSDictionary *focus = SIFocus(NO);
+    NSDictionary *focus = SIFocusedElement();
     if (focus && ![self match:focus] && self.lastFocus) {
       self.lastFocus = nil;
       [self applyFront];
@@ -572,6 +477,28 @@ static CGEventRef punctuation(CGEventTapProxy proxy, CGEventType type,
   if (self.floating.visible && [self.settings[@"anchor"] isEqual:@"corner"])
     [self positionFloat];
 }
+- (void)captureHit:(NSDictionary *)hit {
+  if (!hit) {
+    self.notice = @"position-unavailable";
+    [self publish];
+    return;
+  }
+  BOOL exists = [self.positions indexOfObjectPassingTest:^BOOL(NSDictionary *p, NSUInteger i, BOOL *stop) {
+    return [p[@"app"] isEqual:hit[@"app"]] && [p[@"match"] isEqual:hit[@"match"]];
+  }] != NSNotFound;
+  if (!exists) {
+    NSMutableDictionary *position = [hit mutableCopy];
+    position[@"id"] = NSUUID.UUID.UUIDString;
+    position[@"source"] = @"";
+    [self.positions addObject:position];
+  }
+  self.capturing = NO;
+  [self rulesChanged];
+  [self updateMouse];
+  [self save];
+  [self show:nil];
+  [self publish];
+}
 - (void)updateMouse {
   if (self.mouseMonitor) {
     [NSEvent removeMonitor:self.mouseMonitor];
@@ -579,75 +506,30 @@ static CGEventRef punctuation(CGEventTapProxy proxy, CGEventType type,
   }
   if (!self.trusted || (!self.capturing && !self.positions.count))
     return;
-  self.mouseMonitor = [NSEvent
-      addGlobalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown
-                                    handler:^(NSEvent *e) {
-                                      BOOL capture =
-                                          self.capturing &&
-                                          (e.modifierFlags &
-                                           NSEventModifierFlagFunction);
-                                      if (!capture &&
-                                          (self.capturing ||
-                                           ![self hasPositionForFront] ||
-                                           ![self.settings[@"enabled"]
-                                               boolValue]))
-                                        return;
-                                      NSDictionary *hit = SIFocus(YES);
-                                      // Focus often moves after mouse-down.
-                                      // Prefer the resulting editable field
-                                      // when it belongs to the same app, so
-                                      // capture and later keyboard navigation
-                                      // agree.
-                                      dispatch_after(
-                                          dispatch_time(DISPATCH_TIME_NOW,
-                                                        100 * NSEC_PER_MSEC),
-                                          dispatch_get_main_queue(), ^{
-                                            NSDictionary *focus = SIFocus(NO);
-                                            NSDictionary *target =
-                                                [focus[@"app"]
-                                                    isEqual:hit[@"app"]]
-                                                    ? focus
-                                                    : hit;
-                                            if (capture) {
-                                              if (!self.capturing)
-                                                return;
-                                              if (!target) {
-                                                self.notice =
-                                                    @"position-unavailable";
-                                                [self publish];
-                                                return;
-                                              }
-                                              BOOL exists = NO;
-                                              for (NSDictionary *p in self
-                                                       .positions) {
-                                                if ([p[@"app"]
-                                                        isEqual:target
-                                                                    [@"app"]] &&
-                                                    [p[@"match"]
-                                                        isEqual:target
-                                                                    [@"match"]])
-                                                  exists = YES;
-                                              }
-                                              if (!exists) {
-                                                NSMutableDictionary *p =
-                                                    [target mutableCopy];
-                                                p[@"id"] =
-                                                    NSUUID.UUID.UUIDString;
-                                                p[@"source"] = @"";
-                                                [self.positions addObject:p];
-                                              }
-                                              self.capturing = NO;
-                                              [self rulesChanged];
-                                              [self updateMouse];
-                                              [self save];
-                                              [self show:nil];
-                                              [self publish];
-                                            } else if ([self.settings
-                                                               [@"enabled"]
-                                                           boolValue])
-                                              [self match:target];
-                                          });
-                                    }];
+  self.mouseMonitor = [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown handler:^(NSEvent *event) {
+    if (!event.CGEvent)
+      return;
+    if (self.capturing) {
+      if (event.modifierFlags & NSEventModifierFlagFunction) {
+        // A background window can still report its previous field as focused.
+        // Capture the element under this mouse-down, before focus or the pointer moves.
+        [self captureHit:SIElementAtPoint(CGEventGetLocation(event.CGEvent))];
+      }
+      return;
+    }
+    if (![self.settings[@"enabled"] boolValue] || ![self hasPositionForFront])
+      return;
+    NSDictionary *hit = SIElementAtPoint(CGEventGetLocation(event.CGEvent));
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+      if (self.capturing || ![self.settings[@"enabled"] boolValue] || ![self.frontID isEqual:hit[@"app"]])
+        return;
+      if (![self match:hit]) {
+        NSDictionary *focus = SIFocusedElement();
+        if ([focus[@"app"] isEqual:hit[@"app"]])
+          [self match:focus];
+      }
+    });
+  }];
 }
 - (void)updateTap {
   BOOL needed = self.english && self.trusted && !self.readonly;
@@ -739,7 +621,7 @@ static CGEventRef punctuation(CGEventTapProxy proxy, CGEventType type,
   NSString *style = self.settings[@"style"];
   if ([style isEqual:self.materialStyle])
     return;
-  NSView *parent = self.web.superview;
+  NSView *parent = self.editorView.superview;
   if (!parent)
     return;
   [self.materialView removeFromSuperview];
@@ -763,7 +645,7 @@ static CGEventRef punctuation(CGEventTapProxy proxy, CGEventType type,
     surface = blur;
   }
   surface.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-  [parent addSubview:surface positioned:NSWindowBelow relativeTo:self.web];
+  [parent addSubview:surface positioned:NSWindowBelow relativeTo:self.editorView];
   self.materialStyle = style;
   self.materialView = surface;
 }
@@ -1111,10 +993,6 @@ static CGEventRef punctuation(CGEventTapProxy proxy, CGEventType type,
 - (void)command:(NSDictionary *)msg {
   NSString *op = msg[@"op"], *key = msg[@"key"], *identifier = msg[@"id"];
   id value = msg[@"value"];
-  if ([op isEqual:@"toolbar"]) {
-    [self configureToolbar:msg];
-    return;
-  }
   if ([op isEqual:@"refreshCloud"]) {
     if (!self.window.visible)
       return;

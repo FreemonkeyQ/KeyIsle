@@ -4,7 +4,7 @@ English · [简体中文](README.zh-CN.md)
 
 KeyIsle remembers which keyboard input source you want in each Mac app or text field. For example, you can use ABC in Terminal and a Chinese input method in your messaging app. The service can start in the background and creates the rule editor when you first open it.
 
-![Application rules in the English browser preview with sample apps](docs/images/workspace-en.png)
+![Application rules in the native Mac editor with sample apps](docs/images/workspace-en.png)
 
 ## Install
 
@@ -20,7 +20,7 @@ Click the island-shaped keycap to show the editor. Click again while the editor 
 
 ## Use KeyIsle
 
-- **Apps** — Pick an installed input source for an app. Its detail menu also controls English punctuation. Set a fallback in General Settings for apps without their own rule.
+- **Apps** — Search or sort the table by application name. Choose an input source or enable English punctuation directly in its row. Set a fallback in General Settings for apps without their own rule.
 - **Fields** — Start capture, hold Fn, and click a text field in another app. A matching field rule takes precedence over the app rule. Field matching relies on the accessibility information exposed by the other app.
 - **Shortcuts** — Record a global keyboard shortcut for an input source. KeyIsle reports conflicts when macOS cannot register the combination.
 - **Backup & sync** — Export a local `.AutoInputRules` file, save a manual iCloud backup or sync configured rules across Macs using the same iCloud Drive. A restore previews rule counts before replacing the rules on this Mac.
@@ -33,7 +33,7 @@ Settings and the local app list live in `~/Library/Application Support/KeyIsle/s
 
 ## Build and test
 
-Install Xcode Command Line Tools, Python 3 and Node.js 22.12+ with npm. In a checkout, run the following commands.
+Install the macOS developer tools with a macOS 14.4 or later SDK, Swift 5.9 or newer and Python 3. In a checkout, run the following commands.
 
 ```sh
 ./macos/bundle.sh
@@ -41,14 +41,14 @@ open target/KeyIsle.app
 ./scripts/test.sh
 ```
 
-The build installs locked UI dependencies and packages the offline interface in the application bundle. To preview the editor with sample data, run `npm ci --prefix ui` followed by `npm run dev --prefix ui`.
+The native editor is built from SwiftUI and AppKit. To run the separate, earlier browser prototype with sample data, use `npm ci --prefix ui` followed by `npm run dev --prefix ui`.
 
 ## Project layout
 
 | Directory | Contents |
 | --- | --- |
-| `macos/` | AppKit lifecycle, menu bar, WebKit host, input sources, field matching, hotkeys and iCloud |
-| `ui/src/` | React and HeroUI editor, browser preview and translation catalogs |
+| `macos/` | AppKit lifecycle, menu bar, SwiftUI workspace, input sources, field matching, hotkeys and iCloud |
+| `ui/src/` | Standalone browser prototype and shared translation catalogs |
 | `tests/` | Native rule and multi-device sync regression tests with isolated fixtures |
 | `scripts/` | Test, localization, notices and release packaging tools |
 | `docs/` | Architecture notes, third-party license texts and release instructions |

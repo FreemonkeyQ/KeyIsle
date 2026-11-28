@@ -85,20 +85,6 @@ int main(void) {
             [KIPreferredLanguage(@[@"fi-FI"]) isEqual:@"en"] &&
             [KIStrings(@"ja")[@"cancel"] isEqual:@"キャンセル"],
             @"System language selection and native catalog fallback");
-      NSWindow *window =
-          [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 100, 100)
-                                      styleMask:NSWindowStyleMaskTitled
-                                        backing:NSBackingStoreBuffered
-                                          defer:NO];
-      window.appearance =
-          [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
-      NSDictionary *dark = KIWindowColors(window);
-      check([dark[@"dark"] boolValue] && [dark[@"accent"] hasPrefix:@"rgb("],
-            @"Dark appearance or system accent not resolved");
-      window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
-      check(![KIWindowColors(window)[@"dark"] boolValue],
-            @"Light appearance not restored");
-
       [e command:@{
         @"op" : @"rule",
         @"id" : @"test.app",
@@ -128,6 +114,16 @@ int main(void) {
             @"Position match");
       check(![e match:@{@"app" : @"test.app", @"match" : @"other-field"}],
             @"Unexpected position match");
+      NSDictionary *clicked = @{@"app": @"test.app", @"match": @"field-A", @"name": @"A"};
+      e.capturing = YES;
+      [e captureHit:nil];
+      check(e.capturing && e.positions.count == 1, @"A missed click must keep capture active");
+      [e captureHit:clicked];
+      NSString *capturedID = e.positions.lastObject[@"id"];
+      check(!e.capturing && [e.positions.lastObject[@"match"] isEqual:@"field-A"], @"Capture the clicked field");
+      [e captureHit:clicked];
+      check(e.positions.count == 2 && [capturedID isEqual:e.positions.lastObject[@"id"]], @"Do not duplicate a captured field");
+      [e command:@{@"op": @"position", @"id": capturedID, @"key": @"remove"}];
       [e command:@{
         @"op" : @"setting",
         @"key" : @"fallback",

@@ -26,6 +26,7 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci --prefix ui --no-audit --no-fund
+      - run: npm --prefix ui run typecheck
       - run: ./scripts/test.sh
       - run: ./scripts/release.sh
       - name: Open the bundled editor and capture its window

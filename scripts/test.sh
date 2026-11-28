@@ -4,10 +4,9 @@ cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 python3 scripts/locales.py "$tmp/KeyIsleCatalog.inc"
-npm --prefix ui run typecheck
 xcrun clang -fobjc-arc -fblocks -Wno-deprecated-declarations -I macos -I "$tmp" \
-  tests/native-rules.m macos/Backup.m macos/CloudSync.m macos/SystemInput.m macos/Toolbar.m macos/WindowCapture.m macos/MenuBar.m \
-  -framework AppKit -framework WebKit -framework Carbon -framework ApplicationServices \
+  tests/native-rules.m macos/Backup.m macos/CloudSync.m macos/SystemInput.m macos/WindowCapture.m macos/MenuBar.m \
+  -framework AppKit -framework Carbon -framework ApplicationServices \
   -framework UniformTypeIdentifiers -weak_framework ScreenCaptureKit -o "$tmp/native"
 "$tmp/native"
 xcrun clang -fobjc-arc -fblocks -I macos tests/cloud-sync.m macos/CloudSync.m -framework Foundation -o "$tmp/sync"
@@ -23,10 +22,12 @@ cat > "$app/Info.plist" <<'PLIST'
 <key>CFBundlePackageType</key><string>APPL</string>
 </dict></plist>
 PLIST
-echo '<!DOCTYPE html><title>Local test fixture</title>' > "$app/Resources/index.html"
-xcrun clang -fobjc-arc -fblocks -Wno-deprecated-declarations -I macos -I "$tmp" \
-  tests/menu-window.m macos/Engine.m macos/Backup.m macos/CloudSync.m macos/SystemInput.m \
-  macos/Toolbar.m macos/MenuBar.m macos/WindowCapture.m -framework AppKit -framework WebKit \
-  -framework Carbon -framework ApplicationServices -framework UniformTypeIdentifiers \
-  -weak_framework ScreenCaptureKit -o "$app/MacOS/WindowTests"
-"$app/MacOS/WindowTests"
+./scripts/compile-native.sh "$tmp" "$app/MacOS/WindowTests" tests/menu-window.m macos/Engine.m \
+  macos/Backup.m macos/CloudSync.m macos/SystemInput.m macos/MenuBar.m macos/WindowCapture.m
+# LaunchServices gives the GUI fixture a normal foreground activation.
+codesign --force --sign - "$app/.."
+open -n -W --env "KEYISLE_SAMPLE_DIR=${KEYISLE_SAMPLE_DIR:-}" --stdout "$tmp/window.out" \
+  --stderr "$tmp/window.err" "$app/.."
+cat "$tmp/window.out" "$tmp/window.err"
+# open reports launch success independently of the test process exit status.
+grep -Fxq 'Window suite complete.' "$tmp/window.out"

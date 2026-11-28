@@ -5,25 +5,18 @@ export MACOSX_DEPLOYMENT_TARGET=14.0
 profile=${1:-debug}
 target=${KEYISLE_BUILD_DIR:-target}
 case "$profile" in
-  debug) flags="-O0 -g"; bundle="$target/KeyIsle.app" ;;
-  release) flags="-O2"; bundle="$target/release/KeyIsle.app" ;;
+  debug) bundle="$target/KeyIsle.app" ;;
+  release) bundle="$target/release/KeyIsle.app" ;;
   *) echo "Usage: $0 [debug|release]" >&2; exit 2 ;;
 esac
 version=$(cat VERSION)
 work="$target/native-$profile"
 mkdir -p "$work" "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
-if ! cmp -s ui/package-lock.json ui/node_modules/.keyisle-lock; then
-  npm ci --prefix ui --no-audit --no-fund
-  cp ui/package-lock.json ui/node_modules/.keyisle-lock
-fi
-npm run build --prefix ui
 python3 scripts/locales.py "$work/KeyIsleCatalog.inc"
-xcrun clang -fobjc-arc -fblocks -Wno-deprecated-declarations $flags -I "$work" macos/*.m \
-  -framework AppKit -framework WebKit -framework ApplicationServices -framework Carbon \
-  -framework UniformTypeIdentifiers -weak_framework ScreenCaptureKit -o "$work/KeyIsle"
+KEYISLE_PROFILE="$profile" ./scripts/compile-native.sh "$work" "$work/KeyIsle" macos/*.m
 install -m 755 "$work/KeyIsle" "$bundle/Contents/MacOS/KeyIsle.new"
 mv -f "$bundle/Contents/MacOS/KeyIsle.new" "$bundle/Contents/MacOS/KeyIsle"
-cp ui/dist/index.html "$bundle/Contents/Resources/index.html"
+rm -f "$bundle/Contents/Resources/index.html" "$bundle/Contents/Resources/ThirdPartyNotices.txt"
 iconset="$target/KeyIsle.iconset"
 mkdir -p "$iconset"
 xcrun swiftc macos/icon.swift -o "$target/keyisle-icon"
@@ -53,6 +46,5 @@ cat > "$bundle/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 cp LICENSE "$bundle/Contents/Resources/LICENSE"
-python3 scripts/notices.py "$bundle/Contents/Resources/ThirdPartyNotices.txt"
 codesign --force --sign - "$bundle"
 codesign --verify --deep --strict "$bundle"

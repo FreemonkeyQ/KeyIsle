@@ -1,11 +1,11 @@
-"""Check the UI catalogs and compile the subset used by AppKit."""
+"""Check the UI catalogs and compile the native workspace catalogs."""
 import json
 import sys
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 catalogs = {p.stem: json.loads(p.read_text()) for p in sorted((root / "ui/src/locales").glob("*.json"))}
-native_keys = ("editMenu", "cut", "copy", "paste", "selectAll", "menuOpen", "menuHide", "general", "close", "menuQuit", "auto", "import", "cancel", "appTab", "fieldTab", "keyTab", "replaceRules")
+native_keys = catalogs["en"].keys()
 rows = []
 for language, messages in catalogs.items():
     if messages.keys() != catalogs["en"].keys() or not all(isinstance(v, str) and v.strip() for v in messages.values()):
