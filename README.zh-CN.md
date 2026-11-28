@@ -8,7 +8,19 @@
 
 ## 安装
 
-在 [GitHub Releases](https://github.com/FreemonkeyQ/KeyIsle/releases) 选择对应芯片的 ZIP。Apple 芯片选 `arm64`，Intel 选 `x86_64`。解压后将应用移至「应用程序」。发布包以 macOS 14 为最低部署目标。预览版使用临时签名，尚未经 Apple 公证。可下载同名的 `.sha256` 文件，使用 `shasum -a 256 -c 文件名.sha256` 验证完整性。
+Apple 芯片选 **arm64** ZIP，Intel 芯片选 **x86_64** ZIP。系统要求为 macOS 14 或更高版本。[在 GitHub Releases 下载键屿](https://github.com/FreemonkeyQ/KeyIsle/releases/latest)
+
+### 首次打开
+
+KeyIsle v0.3.0 采用临时签名，尚未经 Apple 公证。
+
+1. 解压 ZIP，把 **KeyIsle.app** 移到「应用程序」，再双击打开。
+2. 如果 macOS 提示「Apple 无法验证 KeyIsle」，先关闭提示。确认应用来自本仓库且你信任这份下载后，打开**系统设置 → 隐私与安全性**，向下滚动到「安全性」，在 KeyIsle 旁点**「仍要打开」**。
+3. 在确认框中点**「打开」**。macOS 会记住对这份 KeyIsle 的选择，以后可以直接双击启动。[Apple 首次打开说明](https://support.apple.com/zh-cn/102445)
+
+**「辅助功能」是另一项权限。** 按应用自动切换输入法无需这项权限。要用 Fn 点击采集输入框、英文标点或让浮窗跟随活动窗口，请打开**键屿 → 通用设置 → 辅助功能权限**，在系统设置中开启 KeyIsle。更新后如果这些功能失效，可以回到这里检查授权。
+
+如需校验下载文件，将对应的 `.sha256` 文件与 ZIP 放在同一目录，再运行 `shasum -a 256 -c 文件名.sha256`。
 
 ## 菜单栏
 
