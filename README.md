@@ -8,7 +8,17 @@ KeyIsle remembers which keyboard input source you want in each Mac app or text f
 
 ## Install
 
-Choose the ZIP that matches your Mac in [Releases](https://github.com/FreemonkeyQ/KeyIsle/releases). Use **arm64** for Apple silicon or **x86_64** for Intel. Unzip it and move KeyIsle.app to Applications before enabling launch at login. Packages target macOS 14 and later. Preview builds use ad-hoc signing and have no Apple notarization ticket. You can also build locally.
+Download the **arm64** ZIP for Apple silicon or **x86_64** for Intel. Requires macOS 14 or later. [Download KeyIsle from GitHub Releases](https://github.com/FreemonkeyQ/KeyIsle/releases/latest)
+
+### First launch
+
+KeyIsle v0.3.0 uses an ad-hoc signature and has no Apple notarization ticket.
+
+1. Unzip the download, move **KeyIsle.app** to **Applications**, then double-click it.
+2. If macOS says Apple cannot verify KeyIsle, dismiss the alert. If you trust the copy from this repository, open **System Settings → Privacy & Security**, scroll to **Security**, and click **Open Anyway** next to KeyIsle.
+3. Confirm **Open** when prompted. macOS remembers this choice for this copy of KeyIsle. [Apple’s first-launch instructions](https://support.apple.com/en-us/102445)
+
+**Accessibility** is a separate permission. Per-app input switching works without it. To use Fn-click field capture, English punctuation, or the indicator that follows the active window, open **KeyIsle → General Settings → Accessibility access** and enable KeyIsle in System Settings. After an update, check this setting again if those features stop working.
 
 To verify a download, place its matching SHA-256 file alongside the ZIP and run `shasum -a 256 -c <filename>.sha256`.
 
