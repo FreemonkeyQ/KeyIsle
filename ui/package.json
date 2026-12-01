@@ -15,7 +15,7 @@
     "react-aria-components": "^1.22.1",
     "react-dom": "^19.2.0",
     "tailwind-merge": "^3.4.0",
-    "tailwind-variants": "4.0.2"
+    "tailwind-variants": "4.1.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",
