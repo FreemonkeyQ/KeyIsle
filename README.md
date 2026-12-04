@@ -2,6 +2,8 @@
 
 English · [简体中文](README.zh-CN.md)
 
+Website: https://freemonkeyq.github.io/KeyIsle/
+
 KeyIsle remembers which keyboard input source you want in each Mac app or text field. For example, you can use ABC in Terminal and a Chinese input method in your messaging app. The service can start in the background and creates the rule editor when you first open it.
 
 ![Application rules in the native Mac editor with sample apps](docs/images/workspace-en.png)
